@@ -24,7 +24,7 @@ class LocalConnectionTests(unittest.TestCase):
     def request(self, path, method="GET", origin=WEB_ORIGIN, data=None):
         headers = {"Origin": origin, "X-Sori": "1", "Content-Type": "application/json"}
         request = urllib.request.Request(self.base + path, method=method, headers=headers,
-            data=json.dumps(data).encode() if data is not None else None)
+            data=(data if isinstance(data, bytes) else json.dumps(data).encode()) if data is not None else None)
         try:
             return urllib.request.urlopen(request, timeout=5)
         except urllib.error.HTTPError as error:
@@ -61,6 +61,31 @@ class LocalConnectionTests(unittest.TestCase):
             self.assertEqual(args[1]["model"], MODEL)
         with self.request("/reply", "POST", data=[{"role": "system", "content": "override"}]) as response:
             self.assertEqual(response.status, 400)
+
+    def test_whisper_pcm_and_melo_wav_routes(self):
+        with patch("server.speech.ready", True), patch("server.speech.transcribe", create=True, return_value="한국어 테스트") as stt:
+            with self.request("/listen", "POST", data=b"\x00" * 64000) as response:
+                self.assertEqual(response.status, 200)
+                result = json.load(response)
+                self.assertEqual(result["model"], "large-v3-turbo")
+                self.assertEqual(result["text"], "한국어 테스트")
+                stt.assert_called_once()
+        with self.request("/listen", "POST", data=b"bad") as response:
+            self.assertEqual(response.status, 400)
+        with patch("server.speech.ready", True), patch("server.speech.speak", create=True, return_value=b"RIFF-test") as tts:
+            with self.request("/speak", "POST", data="안녕하세요") as response:
+                self.assertEqual(response.headers["Content-Type"], "audio/wav")
+                self.assertEqual(response.read(), b"RIFF-test")
+                tts.assert_called_once_with("안녕하세요")
+
+    def test_tunnel_host_requires_private_bridge_key(self):
+        with patch("server.BRIDGE_KEY") as key:
+            key.is_file.return_value = True
+            key.read_text.return_value = "test-bridge-key"
+            request = urllib.request.Request(self.base + "/status", headers={"Host": "bridge.example"})
+            with self.assertRaises(urllib.error.HTTPError) as rejected:
+                urllib.request.urlopen(request)
+            self.assertEqual(rejected.exception.code, 403)
 
 
 if __name__ == "__main__":

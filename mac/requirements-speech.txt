@@ -1,0 +1,6 @@
+torch==2.5.1
+torchaudio==2.5.1
+numpy==1.23.5
+setuptools<81
+faster-whisper==1.2.1
+melotts @ git+https://github.com/myshell-ai/MeloTTS.git@209145371cff8fc3bd60d7be902ea69cbdb7965a

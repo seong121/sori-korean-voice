@@ -10,13 +10,15 @@ import plistlib
 import sys
 
 root = Path.cwd()
+if not (root / 'work/speech-env/bin/python').is_file():
+    raise SystemExit('먼저 Setup-Speech.command를 실행해 주세요.')
 logs = Path.home() / 'Library/Logs/Sori'
 logs.mkdir(parents=True, exist_ok=True)
 target = Path.home() / 'Library/LaunchAgents/kr.sori.local-ai.plist'
 target.parent.mkdir(parents=True, exist_ok=True)
 configuration = {
     'Label': 'kr.sori.local-ai',
-    'ProgramArguments': [sys.executable, str(root / 'mac/service.py')],
+    'ProgramArguments': [str(root / 'work/speech-env/bin/python'), str(root / 'mac/service.py')],
     'WorkingDirectory': str(root),
     'EnvironmentVariables': {'PATH': '/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin'},
     'RunAtLoad': True,

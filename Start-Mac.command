@@ -21,4 +21,8 @@ fi
 if ! ollama show "${SORI_MODEL:-ministral-3:3b}" >/dev/null 2>&1; then
   ollama pull "${SORI_MODEL:-ministral-3:3b}"
 fi
-exec python3 mac/server.py --open --web
+if [[ ! -x work/speech-env/bin/python ]]; then
+  print '먼저 Setup-Speech.command를 실행해 주세요.'
+  exit 1
+fi
+exec work/speech-env/bin/python mac/server.py --open --web

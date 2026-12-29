@@ -1,10 +1,9 @@
 """Mac launcher: Python standard library, local Ollama and macOS speech."""
 import argparse
+import hmac
 import json
 import os
 from pathlib import Path
-import subprocess
-import tempfile
 import threading
 import urllib.error
 import urllib.request
@@ -16,6 +15,8 @@ MODEL = os.environ.get("SORI_MODEL", "ministral-3:3b")
 OLLAMA = "http://127.0.0.1:11434"
 WEB_ORIGIN = "https://web-blush-two-52.vercel.app"
 LOCK = threading.Lock()
+BRIDGE_KEY = Path(__file__).resolve().parents[1] / "work/bridge-token"
+from speech import speech, STT_MODEL, TTS_MODEL
 
 
 def ollama(path, data=None, timeout=5):
@@ -29,6 +30,15 @@ def ollama(path, data=None, timeout=5):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def authorized(self):
+        port = self.server.server_address[1]
+        if self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}"):
+            return self.allowed_origin()
+        if not BRIDGE_KEY.is_file():
+            return False
+        supplied = self.headers.get("X-Sori-Bridge", "")
+        return bool(supplied) and hmac.compare_digest(supplied, BRIDGE_KEY.read_text().strip())
+
     def allowed_origin(self):
         origin = self.headers.get("Origin")
         port = self.server.server_address[1]
@@ -54,15 +64,19 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def do_OPTIONS(self):
-        if not self.allowed_origin():
+        if not self.authorized():
             return self.send(403, {"error": "이 사이트의 연결은 허용되지 않습니다."})
         self.send(204, b"")
 
     def do_GET(self):
-        if not self.allowed_origin():
+        if self.path.startswith("/api/"):
+            self.path = self.path[4:]
+        if not self.authorized():
             return self.send(403, {"error": "이 사이트의 연결은 허용되지 않습니다."})
         if self.path == "/":
-            self.send(200, (ROOT / "index.html").read_bytes(), "text/html; charset=utf-8")
+            self.send(200, (ROOT.parent / "web/index.html").read_bytes(), "text/html; charset=utf-8")
+        elif self.path == "/app.js":
+            self.send(200, (ROOT.parent / "web/app.js").read_bytes(), "text/javascript; charset=utf-8")
         elif self.path == "/status":
             try:
                 models = ollama("/api/tags")["models"]
@@ -70,20 +84,36 @@ class Handler(BaseHTTPRequestHandler):
                 message = "대화 준비 완료" if ready else f"모델 설치 필요 · ollama pull {MODEL}"
             except (OSError, ValueError, KeyError):
                 ready, message = False, "Ollama를 실행해 주세요"
-            self.send(200, {"ready": ready, "status": message, "model": MODEL, "local": True})
+            self.send(200, {"ready": ready, "status": message, "model": MODEL, "local": True,
+                "speechReady": speech.ready, "speechStatus": speech.message, "stt": STT_MODEL, "tts": TTS_MODEL})
         else:
             self.send(404, {"error": "페이지를 찾을 수 없습니다."})
 
     def do_POST(self):
-        if not self.allowed_origin() or self.headers.get("X-Sori") != "1":
+        if self.path.startswith("/api/"):
+            self.path = self.path[4:]
+        if not self.authorized() or self.headers.get("X-Sori") != "1":
             return self.send(403, {"error": "요청을 허용하지 않습니다."})
-        if self.path not in ("/reply", "/speak"):
+        if self.path not in ("/reply", "/speak", "/listen"):
             return self.send(404, {"error": "지원하지 않는 기능입니다."})
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 32000:
+            if not 0 < size <= (1920000 if self.path == "/listen" else 32000):
                 return self.send(413, {"error": "요청이 너무 큽니다."})
-            data = json.loads(self.rfile.read(size))
+            raw = self.rfile.read(size)
+            if self.path == "/listen":
+                if size % 4:
+                    return self.send(400, {"error": "PCM 음성 형식을 확인해 주세요."})
+                if not speech.ready:
+                    return self.send(503, {"error": speech.message})
+                if not speech.lock.acquire(blocking=False):
+                    return self.send(429, {"error": "다른 음성을 처리 중입니다. 잠시 후 다시 시도해 주세요."})
+                try:
+                    text = speech.transcribe(raw)
+                finally:
+                    speech.lock.release()
+                return self.send(200, {"text": text, "model": STT_MODEL})
+            data = json.loads(raw)
             if self.path == "/reply":
                 if not isinstance(data, list) or not data or any(
                     not isinstance(m, dict) or m.get("role") not in ("user", "assistant")
@@ -110,17 +140,19 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 if not isinstance(data, str) or not data.strip() or len(data) > 2000:
                     return self.send(400, {"error": "음성으로 읽을 문장을 확인해 주세요."})
-                with tempfile.TemporaryDirectory(prefix="sori-") as directory:
-                    target = Path(directory) / "voice.wav"
-                    with LOCK:
-                        subprocess.run(["/usr/bin/say", "-v", os.environ.get("SORI_VOICE", "Yuna"),
-                            "-o", str(target), "--file-format=WAVE", "--data-format=LEI16@22050", "-f", "-"],
-                            input=data, text=True, check=True, capture_output=True, timeout=60)
-                    self.send(200, target.read_bytes(), "audio/wav")
+                if not speech.ready:
+                    return self.send(503, {"error": speech.message})
+                if not speech.lock.acquire(blocking=False):
+                    return self.send(429, {"error": "다른 음성을 처리 중입니다. 잠시 후 다시 시도해 주세요."})
+                try:
+                    wav = speech.speak(data)
+                finally:
+                    speech.lock.release()
+                self.send(200, wav, "audio/wav")
         except (ValueError, TypeError) as error:
             self.send(400, {"error": str(error)})
-        except (OSError, KeyError, subprocess.SubprocessError):
-            self.send(503, {"error": "Ollama 또는 macOS 음성 상태를 확인하고 다시 시도해 주세요."})
+        except (OSError, KeyError, RuntimeError):
+            self.send(503, {"error": "모델 서버 상태를 확인하고 다시 시도해 주세요."})
 
 
 if __name__ == "__main__":
@@ -129,6 +161,7 @@ if __name__ == "__main__":
     parser.add_argument("--web", action="store_true", help="배포된 웹 화면 열기")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
+    threading.Thread(target=speech.load, daemon=True).start()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     url = f"http://127.0.0.1:{args.port}"
     print(f"소리 Mac · {url} · 종료: Ctrl+C", flush=True)

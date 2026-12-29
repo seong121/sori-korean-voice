@@ -1,131 +1,119 @@
 # 소리 · 한국어 음성 대화
 
-한국어 음성을 글로 기록하고, 선택적으로 로컬 AI와 대화할 수 있는 웹 앱입니다.
+**Whisper large-v3-turbo**로 한국어를 인식하고, **MeloTTS-Korean**으로 음성을 생성하는 웹 서비스입니다. 방문자는 사이트에서 마이크 권한만 허용하면 되며 별도 앱·모델·API 키를 설치하거나 준비할 필요가 없습니다.
 
-**음성 인식은 다른 기기에서도 별도 설치나 API 키 없이 사용할 수 있습니다.** 지원 브라우저에서 사이트를 열고 마이크 권한만 허용하세요. AI 답변까지 필요할 때는 Mac의 Ollama `ministral-3:3b` 모델을 선택적으로 연결합니다.
+[웹사이트 열기](https://web-blush-two-52.vercel.app) · [서버 운영 및 배포 안내](web/README.md)
 
-[웹사이트 열기](https://web-blush-two-52.vercel.app) · [Mac 실행 파일 다운로드](https://web-blush-two-52.vercel.app/downloads/sori-mac.zip) · [웹 배포 안내](web/README.md)
+## 사용 모델
 
-## 설치 없이 음성 인식하기
-
-1. [웹사이트](https://web-blush-two-52.vercel.app)를 지원 브라우저로 엽니다.
-2. **음성 인식 시작**을 누르고 마이크 사용을 허용합니다.
-3. 한국어로 말하면 **인식한 내용**에 텍스트가 쌓입니다. **복사하기**로 가져가거나 **내용 지우기**로 비울 수 있습니다.
-4. 완료하면 **인식 중지**를 누릅니다.
-
-기본 음성 인식은 로컬 서버 연결을 시도하지 않으며, Ollama·Python·앱 설치가 필요하지 않습니다. 브라우저 Web Speech API를 사용하므로 인터넷 연결과 브라우저의 음성 인식 지원이 필요합니다. 지원하지 않는 브라우저에는 안내를 표시하며 직접 텍스트를 입력할 수 있습니다. 마이크 음성이 브라우저 제공업체 서버로 전송될 수 있습니다.
-
-**AI 답변 기능은 별도입니다.** 다른 기기에서 음성을 글로 옮기는 데에는 Mac 모델이 필요 없지만, 로컬 AI와 대화하려면 아래 Mac 설정이 필요합니다.
-
-## 로컬 AI 대화 버전 비교
-
-| 항목 | Mac · 현재 버전 | Windows · 원본 버전 |
+| 역할 | 모델 | 실행 위치 |
 | --- | --- | --- |
-| 답변 모델 | Ollama `ministral-3:3b` | Qwen3-4B |
-| 음성 인식 | 브라우저 Web Speech API | Qwen3-ASR-0.6B |
-| 음성 출력 | 웹 화면: 브라우저 한국어 음성 / 로컬 화면: macOS Yuna | Qwen3-TTS · Sohee |
-| 실행 환경 | Python 3 + Ollama | Windows + Python 3.12 + NVIDIA GPU |
-| API 키 | 필요 없음 | 필요 없음 |
+| STT · 음성 → 텍스트 | Whisper large-v3-turbo | 운영자 Mac · faster-whisper / CTranslate2 CPU INT8 |
+| TTS · 텍스트 → 음성 | `myshell-ai/MeloTTS-Korean` | 운영자 Mac · MeloTTS 한국어 모델 |
+| AI 답변 · 선택 기능 | `ministral-3:3b` | 운영자 Mac · Ollama |
 
-대화 기록은 페이지 메모리에만 보관하며, 새로고침하면 사라집니다. Mac 버전의 목소리는 원본의 소희 목소리와 다릅니다.
+Whisper는 원본 large-v3-turbo의 CTranslate2 변환 가중치를 `faster-whisper`의 `turbo` 별칭으로 불러옵니다. 브라우저의 SpeechRecognition·SpeechSynthesis나 macOS Yuna로 대체하지 않습니다. 원본 Windows Qwen 버전은 `outputs/`에 별도로 보관합니다.
 
-## Mac에서 빠르게 시작하기
+## 사용 방법
 
-### 1. 준비
+1. HTTPS 웹사이트를 열고 **음성 인식 시작**을 누릅니다.
+2. 마이크 사용을 허용하고 한국어로 말합니다.
+3. 말이 끝나고 잠시 조용해지면 녹음을 Whisper로 보내 텍스트로 기록합니다. 한 번에 최대 30초씩 처리합니다.
+4. **복사하기**로 결과를 가져가거나 **MeloTTS로 듣기**로 기록된 내용을 들을 수 있습니다.
+5. **AI 답변 듣기**를 선택하면 Ministral의 답변을 MeloTTS 음성으로 듣습니다.
 
-- [Python 3](https://www.python.org/downloads/macos/)와 [Ollama](https://ollama.com/download/mac)를 설치합니다.
-- 위의 Mac 실행 파일을 내려받아 압축을 풀거나, 저장소를 복제합니다.
+자동 재생이 차단되면 생성된 음성의 재생 버튼을 눌러 주세요. 브라우저의 마이크·Web Audio API 지원과 인터넷 연결이 필요합니다. CPU 추론이므로 발화 길이와 서버 상태에 따라 응답 시간이 달라집니다.
+
+## 처리 구조와 데이터
+
+```text
+방문자 브라우저 → Vercel API → Cloudflare HTTPS 터널 → 운영자 Mac
+                                                     ├─ Whisper STT
+                                                     ├─ MeloTTS TTS
+                                                     └─ Ollama LLM
+```
+
+- 모델은 운영자의 Mac에서 실행하므로 방문자 기기에는 설치가 필요 없습니다.
+- 녹음과 텍스트가 Vercel·Cloudflare를 거쳐 운영자 Mac으로 전달됩니다. 브라우저 음성 인식 제공업체는 사용하지 않습니다.
+- 대화·인식 결과는 페이지 메모리에 보관하며 새로고침하면 사라집니다. 서버는 요청 오디오·텍스트를 파일로 저장하지 않습니다.
+- Mac 서버는 loopback에 바인딩합니다. 터널 경유 요청은 서버 전용 인증키로 검증하며, 키는 방문자 브라우저에 전달하지 않습니다.
+- 운영자의 Mac이 켜져 있고 인터넷에 연결되어 있어야 합니다. 다른 요청을 처리 중이면 잠시 후 다시 시도하라는 안내를 표시합니다.
+
+## 운영자 Mac 설정
+
+방문자에게는 아래 설치가 필요하지 않습니다. 모델을 실행할 운영자만 설정합니다.
+
+### 1. 환경과 모델 준비
+
+Python 3, Ollama, Node.js, Git를 설치하고 저장소를 복제합니다.
 
 ```bash
 git clone https://github.com/seong121/sori-korean-voice.git
 cd sori-korean-voice
-```
-
-### 2. 처음 실행하기
-
-`Start-Mac.command`를 더블클릭합니다. 터미널에서는 다음과 같이 실행할 수 있습니다.
-
-```bash
-chmod +x Start-Mac.command Install-Autostart.command
+chmod +x *.command
+./Setup-Speech.command
+ollama pull ministral-3:3b
 ./Start-Mac.command
 ```
 
-첫 실행에는 `ministral-3:3b` 모델 약 3GB를 내려받습니다. 준비가 끝나면 웹사이트가 열립니다. **AI 연결 · 선택 → 로컬 AI 연결**을 누르면 해당 기기의 모델로 대화할 수 있습니다. 추가 Python 패키지는 필요하지 않습니다.
+설치 스크립트가 Python 3.11 전용 환경과 모델 의존성을 준비합니다. 첫 서버 실행 시 음성 모델과 한국어 전처리 자료를 내려받습니다. 추가 다운로드가 끝날 때까지 모델 준비 상태가 표시됩니다.
 
-브라우저가 **기기 내 앱·로컬 네트워크 접근**을 요청하면 허용하세요. 음성 대화를 사용하려면 마이크 권한도 허용해야 합니다. 마이크를 지원하지 않는 브라우저에서는 글로 질문할 수 있습니다.
+MeloTTS의 `MeCab`과 한국어 `mecab` 패키지는 Mac 파일시스템에서 충돌할 수 있어 `work/speech-env`와 `work/ko-site`에 나누어 설치합니다. 가중치와 환경은 `work/`에 보관하며 Git에 포함하지 않습니다.
 
-### 3. 다음 로그인부터 자동 시작하기
+### 2. 모델 서버 자동 실행
 
-처음 실행한 터미널 창에서 `Ctrl+C`로 수동 서버를 종료한 뒤, `Install-Autostart.command`를 한 번 실행합니다.
+수동 실행 창을 `Ctrl+C`로 종료한 뒤 다음 명령을 실행합니다.
 
 ```bash
 ./Install-Autostart.command
 ```
 
-이후에는 Mac에 로그인할 때 로컬 서버를 자동으로 실행합니다. Ollama가 꺼져 있으면 함께 시작하고, 로컬 서버가 종료되면 다시 실행합니다. 로컬 AI 연결을 선택했던 브라우저는 페이지를 열 때 자동 연결하며 연결이 끊기면 재시도합니다. **음성 인식만 사용**을 선택하면 기본 모드로 돌아갑니다.
+로그인 시 모델 서버를 시작하고, Ollama가 꺼져 있으면 함께 시작합니다. 로컬 화면은 `http://127.0.0.1:8765`에서 사용할 수 있습니다.
 
-**설치와 최초 연결 선택을 마친 Mac에서는 사이트만 열면 됩니다.** Mac이 켜져 있어야 하며, 최초 브라우저 접근 권한은 직접 허용해야 합니다.
+### 3. 다른 기기를 위한 공개 연결
 
-## 어떻게 동작하나요?
-
-```text
-기본 음성 인식: 웹 화면 → 브라우저 음성 인식 → 텍스트 기록
-선택한 AI 대화: 브라우저 → 내 Mac의 서버 → Ollama 로컬 모델
-                               8765 포트       11434 포트
-```
-
-- **Vercel**은 화면과 Mac 실행 파일을 제공합니다. AI 모델을 실행하지 않습니다.
-- **질문과 답변 생성**은 브라우저에서 내 Mac의 로컬 서버로 직접 전달되어 처리됩니다. OpenAI 등 외부 AI 답변 API를 호출하지 않습니다.
-- **마이크 인식**은 브라우저 제공업체 서버로 음성이 전송될 수 있습니다. 모든 음성 처리가 오프라인인 구성은 아닙니다.
-- **음성 출력**은 웹 화면에서 브라우저 한국어 음성, 로컬 화면에서 macOS Yuna 음성을 사용합니다.
-- **다른 기기에서 접속**해도 음성 인식만 사용할 때는 설치가 필요 없습니다. AI 답변을 사용하려면 그 기기에 모델과 로컬 서버가 필요합니다. 이 Mac의 모델이 다른 방문자에게 공유되지는 않습니다.
-
-로컬 서버는 `127.0.0.1`에서만 연결을 받고, 브라우저 연결은 현재 배포 사이트와 로컬 화면에만 허용합니다.
-
-## 실행 관리와 문제 해결
-
-| 상황 | 방법 |
-| --- | --- |
-| 브라우저에서 로컬 연결이 차단됨 | 접근 권한을 확인하거나 [로컬 화면](http://127.0.0.1:8765)을 엽니다. |
-| 웹사이트에 연결 대기 표시가 나옴 | Ollama와 로컬 서버의 실행 상태를 확인합니다. 사이트가 자동으로 재연결합니다. |
-| 수동 실행한 서버 종료 | 해당 터미널에서 `Ctrl+C`를 누릅니다. |
-| 자동 실행 로그 확인 | `~/Library/Logs/Sori/server.log`, `error.log`를 확인합니다. |
-| 저장소 폴더를 옮김 | 옮긴 폴더에서 `Install-Autostart.command`를 다시 실행합니다. |
-
-로컬 화면만 직접 열려면 다음 명령을 사용합니다. 자동 실행 서버가 이미 켜져 있으면 주소로 바로 접속하면 됩니다.
+공개 연결은 녹음·텍스트의 Vercel·Cloudflare 경유 전송과 공개 사이트 이용자의 Mac 모델 사용을 허용하는 운영 구성이며, 운영자가 동의한 경우에만 실행합니다.
 
 ```bash
-python3 mac/server.py --open
+brew install cloudflared
+npx vercel login
+npx vercel link
+./Install-Share.command
 ```
 
-다른 Ollama 모델은 먼저 설치한 뒤 **수동 실행 시** `SORI_MODEL` 환경 변수로 선택할 수 있습니다. 로컬 화면의 macOS 음성은 `SORI_VOICE`로 지정합니다. 자동 실행 서비스의 기본 모델은 `ministral-3:3b`입니다.
+Vercel 프로젝트의 Root Directory는 `web`으로 설정합니다. 공유 서비스는 Cloudflare Quick Tunnel 주소와 서버 인증키를 Vercel의 서버 전용 환경 변수로 등록하고 재배포합니다. 터널이 다시 시작되어 주소가 바뀌면 자동으로 갱신합니다. 운영자의 Vercel 로그인이 유지되어야 합니다.
 
-자동 시작을 해제하려면 다음 명령을 실행합니다.
+Quick Tunnel은 임시 중계이므로 장기 운영용 고정 도메인·상시 서버를 보장하지 않습니다. 터널 재연결 및 재배포 중에는 잠시 연결이 끊길 수 있습니다.
 
-```bash
-launchctl bootout "gui/$(id -u)/kr.sori.local-ai"
-rm ~/Library/LaunchAgents/kr.sori.local-ai.plist
-```
+## 관리와 개발
 
-## 개발과 배포
-
-| 경로 | 내용 |
+| 경로 | 역할 |
 | --- | --- |
-| `mac/` | Mac 로컬 서버, 자동 실행 서비스, 서버 테스트 |
-| `web/` | Vercel 웹 화면, 자동 연결 로직, 웹 테스트, 다운로드 파일 |
-| `Start-Mac.command` | 모델 준비 및 수동 실행 |
-| `Install-Autostart.command` | 로그인 시 자동 실행 설정 |
-| `outputs/` | Windows 원본 서버와 화면 |
-| `deploy/` | Hugging Face CPU / ZeroGPU 실험 버전 |
+| `web/` | 웹 화면, 녹음, PCM 변환, 재생, Vercel 프록시 |
+| `mac/server.py` | 로컬 HTTP API와 공유 인증 |
+| `mac/speech.py` | Whisper STT와 MeloTTS TTS |
+| `mac/service.py` | 모델 서버 자동 시작 |
+| `mac/share.py` | 공유 터널과 Vercel 연결 갱신 |
+| `Setup-Speech.command` | 전용 Python·음성 모델 의존성 설치 |
+| `outputs/`, `deploy/` | Windows 원본 및 이전 배포 실험 |
 
-저장소 루트에서 검증합니다. 웹 테스트에는 Node.js가 필요합니다.
+검증은 저장소 루트에서 실행합니다.
 
 ```bash
 npm test --prefix web
 python3 -m unittest discover -s mac -p 'test_*.py'
 ```
 
-Vercel 프로젝트의 **Root Directory는 `web`**으로 설정합니다. 자동 연결, 허용 출처, 다운로드 묶음 갱신 방법은 [웹 배포 안내](web/README.md)를 참고하세요.
+로그는 `~/Library/Logs/Sori/`의 `server.log`, `error.log`, `share.log`, `share-error.log`에서 확인합니다. 저장소를 옮기면 자동 실행 스크립트들을 다시 실행하세요.
+
+자동 시작과 공유를 해제하려면 다음 명령을 실행합니다.
+
+```bash
+launchctl bootout "gui/$(id -u)/kr.sori.share"
+launchctl bootout "gui/$(id -u)/kr.sori.local-ai"
+rm ~/Library/LaunchAgents/kr.sori.share.plist
+rm ~/Library/LaunchAgents/kr.sori.local-ai.plist
+```
 
 ## Windows 원본 실행
 
