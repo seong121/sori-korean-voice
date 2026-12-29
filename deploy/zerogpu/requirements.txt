@@ -1,0 +1,5 @@
+spaces
+qwen-asr==0.0.6
+torchaudio
+onnxruntime
+einops
