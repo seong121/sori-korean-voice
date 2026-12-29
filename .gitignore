@@ -1,4 +1,6 @@
 work/
+.vercel/
+node_modules/
 .env*
 __pycache__/
 *.pyc
@@ -8,6 +10,7 @@ __pycache__/
 *.safetensors
 *.exe
 *.zip
+!web/downloads/sori-mac.zip
 *.log
 password.txt
 접속정보.txt

@@ -1,0 +1,12 @@
+.git/
+.vercel/
+work/
+mac/
+outputs/
+deploy/
+node_modules/
+**/node_modules/
+.env*
+**/.env*
+web/.vercel/
+web/*.test.mjs
