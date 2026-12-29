@@ -1,0 +1,121 @@
+<!DOCTYPE html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>소리 · 한국어 음성 대화</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 45% 34%,#e1f8eb,transparent 52%),#f8fcf9;color:#143528;font:15px "Pretendard","Malgun Gothic",sans-serif;letter-spacing:-.04em}header,footer,nav,.row,button{display:flex;align-items:center;justify-content:center;gap:10px}header,footer{justify-content:space-between;padding:20px 5vw}header b{font-size:24px;letter-spacing:-2px}svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}button{border:1px solid #d9e7de;background:#ffffffcc;border-radius:30px;padding:12px 17px;cursor:pointer;font-weight:600;transition:.2s}button:hover{transform:translateY(-2px);box-shadow:0 5px 20px #10684117}button:disabled{opacity:.5;cursor:wait}main{text-align:center;margin:auto;width:min(92%,720px);display:flex;align-items:center;flex-direction:column;justify-content:center;min-height:calc(100svh - 150px);padding:22px 0}
+.orb{width:clamp(160px,29vh,290px);aspect-ratio:1;position:relative;border-radius:50%;background:radial-gradient(ellipse at 25% 20%,#f3fff6,transparent 35%),radial-gradient(ellipse at 72% 75%,#00804b,transparent 63%),radial-gradient(at 30% 90%,#73f9bf,transparent 58%),linear-gradient(145deg,#54df94,#23bb66 60%,#99ef74);box-shadow:inset 4px 4px 15px white,inset -8px -10px 22px #ffffff88,0 22px 65px #00a95c50;display:grid;place-items:center;margin:30px 0 44px}
+.orb:before,.orb:after{content:"";position:absolute;inset:-7%;border:1px solid #35bd7860;border-radius:50%}.orb:after{inset:-12%;border-color:#53c88b45}.orb svg{width:47%;height:47%;color:white;filter:drop-shadow(0 4px 8px #005d3933)}.orb.active:before,.orb.active:after{animation:ripple 1.8s ease-out infinite}.orb.active:after{animation-delay:-.9s}@keyframes ripple{from{transform:scale(.9);opacity:1}to{transform:scale(1.17);opacity:0}}@media(prefers-reduced-motion:reduce){.orb.active:before,.orb.active:after{animation:none}}.logo{color:#00834b;font-size:32px;line-height:1}
+h1{font-size:clamp(25px,4vw,36px);margin:14px 0;letter-spacing:-.065em}p{color:#526b60;margin:0 0 26px;line-height:1.75;overflow-wrap:anywhere}#status{font-size:13px;color:#28684d;background:#ffffff90;border-radius:20px;padding:7px 14px}#status:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#fea641;margin-right:7px}#status.ok:before{background:#26b68a}
+#mic{background:#007947;color:white;border:none;padding:17px 29px;box-shadow:0 7px 18px #00894e36;font-size:17px}#mic.on{background:#153f32}#type,#skip{padding:16px}footer{font-size:13px;color:#536e62}dialog{border:none;border-radius:24px;width:min(92%,520px);color:inherit;padding:24px}dialog::backdrop{background:#0c382733;backdrop-filter:blur(5px)}#log{max-height:55vh;overflow:auto;margin:18px 0;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}#log div{padding:14px;background:#ecf8f0;border-radius:16px;margin-bottom:10px}form{margin-top:18px;display:flex;gap:8px;width:min(100%,480px)}input{flex:1;min-width:0;border:1px solid #d9e7de;border-radius:24px;padding:12px 18px}#answer{font-size:18px;color:#274639;max-width:600px;white-space:pre-wrap}[hidden]{display:none!important}
+</style>
+<header><div class="row"><strong class="logo">≋</strong><b>소리</b></div><button id="historyBtn"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 1 4 7L3 21zM8 10h8M8 14h5"/></svg>대화 기록</button></header>
+<main>
+<div class="orb"><svg aria-hidden="true" viewBox="0 0 100 100"><rect x="35" y="9" width="30" height="53" rx="15" fill="white" stroke="none"/><path d="M22 45v2a28 28 0 0 0 56 0v-2M50 75v15M36 90h28" stroke-width="6"/></svg></div>
+<span id="status">연결 중</span>
+<h1 aria-live="polite">무엇이든 물어보세요</h1>
+<p id="hint">음성과 질문은 Hugging Face 서버로 전송됩니다. 모델 준비와 응답에 시간이 걸릴 수 있어요.</p>
+<p hidden id="answer"></p><audio hidden controls id="voice" aria-label="답변 다시 듣기" style="max-width:100%;margin-bottom:18px"></audio>
+<nav><button id="mic" disabled><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg><span>대화 시작</span></button>
+<button id="type" title="직접 입력" aria-label="직접 입력"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M9 15h6"/></svg></button><button hidden id="skip">듣기 중지</button></nav>
+<form><input maxlength="500" placeholder="질문 입력 후 Enter" required><button disabled>보내기</button></form>
+</main><footer><span>한국어 · 소희</span><span>Qwen3 · Hugging Face 서버에서 처리</span></footer>
+<dialog><div class="row"><b style="margin-right:auto">대화 기록</b><button id="clear">기록 지우기</button><button id="close">닫기</button></div><div id="log"></div>이 창의 대화는 새로고침하면 사라져요.</dialog>
+<script>
+const $=s=>document.querySelector(s), mic=$('#mic'), form=$('form'), orb=$('.orb'), answer=$('#answer'),skip=$('#skip')
+
+let ctx,stream,node,player,busy=false,seq=0,historyList=[],frames=[],quiet=0,spoken=0,ready=false
+function display(title,hint){$('h1').textContent=title;$('#hint').textContent=hint;orb.classList.toggle('active',!!stream&&!busy);mic.classList.toggle('on',!!stream);$('#mic span').textContent=stream?'대화 종료':'대화 시작';mic.disabled=!ready||busy&&!stream;$('form button').disabled=!ready||busy}
+async function check(){
+ try{let s=await (await fetch('/status')).json();$('#status').textContent=s.status
+ if(s.ready){ready=true;$('#status').className='ok';mic.disabled=$('form button').disabled=false;return}}
+ catch{$('#status').textContent='음성 서버 연결 대기 중'}
+ setTimeout(check,2000)
+}
+check()
+function draw(){let log=$('#log');log.textContent=historyList.length?'':'아직 대화가 없어요.'
+ for(let m of historyList){let d=document.createElement('div');d.textContent=(m.role==='user'?'나  ·  ':'소희  ·  ')+m.content;log.append(d)}log.scrollTop=log.scrollHeight}
+$('#historyBtn').onclick=()=>{$('dialog').showModal();draw()}
+$('#close').onclick=()=>$('dialog').close()
+$('#clear').onclick=()=>{stop();historyList=[];answer.hidden=true;answer.textContent='';draw()}
+$('#type').onclick=()=>{form.hidden=false;$('input').focus()}
+async function audio(){ctx??=new AudioContext({sampleRate:16000});await ctx.resume()}
+const voice=$('#voice')
+let voiceURL
+function clearVoice(){
+ voice.onplay=voice.onended=voice.onpause=null
+ voice.pause();voice.hidden=true
+ voice.removeAttribute('src');voice.load()
+ if(voiceURL)URL.revokeObjectURL(voiceURL)
+ voiceURL=null
+}
+function reset(){frames=[];quiet=spoken=0}
+function idle(){busy=false;reset();skip.hidden=true;display(stream?'듣고 있어요':'무엇이든 물어보세요',stream?'말씀을 마치면 자동으로 답할게요.':'음성과 질문은 Hugging Face 서버로 전송됩니다. 모델 준비와 응답에 시간이 걸릴 수 있어요.')}
+function stop(){seq++;clearVoice();node?.disconnect();stream?.getTracks().forEach(t=>t.stop());stream=null;player?.stop();player=null;idle()}
+mic.onclick=async()=>{
+ if(stream)return stop();clearVoice()
+ mic.disabled=true
+ try{await audio();stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})
+ node=ctx.createScriptProcessor(1024,1,1);ctx.createMediaStreamSource(stream).connect(node);node.connect(ctx.destination)
+ node.onaudioprocess=e=>{
+ if(busy||!stream)return
+ let a=e.inputBuffer.getChannelData(0).slice(),loud=a.reduce((s,x)=>s+x*x,0)/a.length>.00019
+ frames.push(a)
+ if(loud){spoken++;quiet=0;if(spoken===3)display('말씀해 주세요','목소리를 듣고 있어요.')}
+ else if(!spoken){if(frames.length>5)frames.shift()}
+ else quiet++
+ if(quiet>=11||frames.length>=460){
+ if(spoken>=3){let pcm=new Float32Array(frames.length*1024);frames.forEach((f,i)=>pcm.set(f,i*1024));turn(pcm)}
+ else reset()
+ }}
+ idle()}catch{stop();display('마이크를 확인해 주세요','브라우저에서 마이크 사용을 허용하거나 키보드로 입력해 주세요.')}}
+form.onsubmit=e=>{e.preventDefault();let t=$('input').value.trim();if(t&&!busy&&ready){$('input').value='';turn(t)}}
+skip.onclick=()=>{seq++;player?.stop();player=null;idle()}
+async function turn(input){
+ let id=++seq;busy=true;answer.hidden=true;clearVoice()
+ const valid=()=>{if(id!==seq)throw Error()}
+ async function post(route,x){let r=await fetch('/'+route,{method:'POST',headers:{'X-Sori':'1','Content-Type':'application/octet-stream'},body:x instanceof Float32Array?x:JSON.stringify(x)})
+ if(!r.ok)throw Error();let v=route==='speak'?await ctx.decodeAudioData(await r.arrayBuffer()):(await r.json()).text;valid();return v}
+ try{
+  const typed=typeof input==='string'
+ if(!typed){display('한국어를 인식하고 있어요','잠시만 기다려 주세요.');await audio();valid()}
+ else if(!stream){
+   // Start the media element within the keyboard or button gesture.
+   voice.src='data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=='
+   voice.play().catch(()=>{})
+ }
+ let t=typeof input==='string'?input:await post('listen',input)
+ if(!t)return idle()
+ historyList.push({role:'user',content:t});draw();display('답변을 생각하고 있어요',t)
+ let reply=await post('reply',historyList.slice(-8))
+ historyList.push({role:'assistant',content:reply});draw();answer.textContent=reply;answer.hidden=false
+ display('목소리를 준비하고 있어요',t)
+ if(typed&&!stream){
+   const response=await fetch('/speak',{method:'POST',headers:{'X-Sori':'1','Content-Type':'application/json'},body:JSON.stringify(reply)})
+   if(!response.ok)throw Error()
+   const clip=await response.blob();valid()
+   voiceURL=URL.createObjectURL(clip);voice.src=voiceURL;voice.hidden=false
+   idle()
+   voice.onplay=()=>display('소희가 말하고 있어요',t)
+   voice.onpause=()=>display('소희의 답변',t)
+   voice.onended=()=>display('소희의 답변',t)
+   try{await voice.play()}catch{if(id===seq)display('답변을 들을 수 있어요','아래 재생 버튼을 눌러 주세요.')}
+   return
+ }
+ const parts=reply.split(/(?<=[.!?。])\s+/u).filter(Boolean)
+ let pending=post('speak',parts[0])
+ for(let i=0;i<parts.length;i++){
+   let buffer=await pending;valid()
+   player=ctx.createBufferSource();player.buffer=buffer;player.connect(ctx.destination)
+   let ended=new Promise(resolve=>player.onended=resolve)
+   display('소희가 말하고 있어요',t);skip.hidden=false;player.start()
+   if(i+1<parts.length){pending=post('speak',parts[i+1]);pending.catch(()=>{})}
+   await ended;valid();player=null;skip.hidden=true
+   if(i+1<parts.length)display('다음 문장을 준비하고 있어요',t)
+ }
+ idle() }catch{if(seq===id){idle();display('처리하지 못했어요','서버 상태를 확인하고 다시 시도해 주세요.')}}}
+</script></html>
+
+
+
+
+
