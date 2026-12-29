@@ -1,0 +1,14 @@
+work/
+.env*
+__pycache__/
+*.pyc
+*.crt
+*.pem
+*.key
+*.safetensors
+*.exe
+*.zip
+*.log
+password.txt
+접속정보.txt
+외부접속.txt
