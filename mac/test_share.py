@@ -8,6 +8,18 @@ import share
 
 
 class ShareRecoveryTests(unittest.TestCase):
+    def test_negative_dns_cache_probe_keeps_tls_validation_and_token_off_argv(self):
+        answer = Mock()
+        answer.json.return_value = {"Answer": [{"type": 1, "data": "192.0.2.10"}]}
+        with patch("share.requests.get", side_effect=[share.requests.ConnectionError("cached DNS"), answer]), \
+                patch("share.subprocess.run", return_value=Mock(returncode=0, stdout='{"local": true}')) as run:
+            self.assertTrue(share.reachable("https://test.trycloudflare.com", "test-key"))
+            command = run.call_args.args[0]
+            self.assertEqual(command, ["/usr/bin/curl", "--config", "-"])
+            self.assertNotIn("test-key", command)
+            self.assertNotIn("insecure", run.call_args.kwargs["input"])
+            self.assertIn("resolve", run.call_args.kwargs["input"])
+
     def test_existing_key_is_not_registered_again(self):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)

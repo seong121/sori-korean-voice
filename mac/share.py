@@ -8,6 +8,9 @@ import subprocess
 import threading
 import time
 import requests
+import ipaddress
+import json
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "work"
@@ -18,7 +21,23 @@ def reachable(url, token):
         response = requests.get(url + "/status", headers={"X-Sori-Bridge": token}, timeout=10)
         return response.status_code == 200 and response.json().get("local") is True
     except (requests.RequestException, ValueError):
-        return False
+        # A local negative DNS cache may outlive Quick Tunnel publication.
+        # Resolve only this health probe using HTTPS DNS; curl still validates
+        # the original hostname's TLS certificate and keeps the token off argv.
+        try:
+            host = urlsplit(url).hostname
+            if not host or not host.endswith(".trycloudflare.com"):
+                return False
+            answer = requests.get("https://dns.google/resolve", params={"name": host, "type": "A"}, timeout=5).json()
+            addresses = [item["data"] for item in answer.get("Answer", []) if item.get("type") == 1]
+            if not addresses:
+                return False
+            address = str(ipaddress.ip_address(addresses[0]))
+            config = f'url = "{url}/status"\nresolve = "{host}:443:{address}"\nheader = "X-Sori-Bridge: {token}"\nmax-time = 10\nsilent\nfail\n'
+            result = subprocess.run(["/usr/bin/curl", "--config", "-"], input=config, text=True, capture_output=True, timeout=12)
+            return result.returncode == 0 and json.loads(result.stdout).get("local") is True
+        except (requests.RequestException, ValueError, OSError, subprocess.TimeoutExpired):
+            return False
 
 
 def wait_for_tunnel(url, token, tunnel):
