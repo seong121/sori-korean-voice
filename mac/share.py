@@ -46,11 +46,17 @@ def watch_tunnel(url, token, tunnel, stopped):
 def publish(url, token):
     print("공유 터널 준비 완료 · Vercel 연결을 갱신합니다.", flush=True)
     cli = [shutil.which("npx") or "/usr/local/bin/npx", "--yes", "vercel@latest"]
-    for name, value in (("SORI_BACKEND_URL", url), ("SORI_BRIDGE_TOKEN", token)):
+    values = [("SORI_BACKEND_URL", url)]
+    key_registered = WORK / "bridge-key-registered"
+    if not key_registered.exists():
+        values.append(("SORI_BRIDGE_TOKEN", token))
+    for name, value in values:
         command = cli + ["env", "add", name, "--environment", "production", "--force", "--sensitive", "--yes"]
         result = subprocess.run(command, input=value, text=True, cwd=ROOT, capture_output=True, timeout=90)
         if result.returncode:
             raise RuntimeError(f"Vercel 환경 변수 등록 실패: {name}")
+        if name == "SORI_BRIDGE_TOKEN":
+            key_registered.touch()
     result = subprocess.run(cli + ["deploy", "--prod", "--yes"], cwd=ROOT, capture_output=True, text=True, timeout=300)
     if result.returncode:
         raise RuntimeError("Vercel 재배포 실패 · CLI 로그인 및 프로젝트 연결 확인")
@@ -61,13 +67,22 @@ def publish(url, token):
 def connect_and_watch(url, token, tunnel, stopped):
     try:
         wait_for_tunnel(url, token, tunnel)
-        if stopped.is_set():
-            return
-        publish(url, token)
-        watch_tunnel(url, token, tunnel, stopped)
     except (RuntimeError, subprocess.TimeoutExpired) as error:
         print(str(error), flush=True)
         tunnel.terminate()
+        return
+    while not stopped.is_set() and tunnel.poll() is None:
+        try:
+            publish(url, token)
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            print(f"사이트 설정 갱신 재시도 · {error}", flush=True)
+            if not reachable(url, token):
+                tunnel.terminate()
+                return
+            stopped.wait(15)
+            continue
+        watch_tunnel(url, token, tunnel, stopped)
+        return
 
 
 if __name__ == "__main__":

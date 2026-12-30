@@ -20,7 +20,7 @@
 | `SORI_BACKEND_URL` | Mac 서버로 연결되는 Cloudflare HTTPS 주소 |
 | `SORI_BRIDGE_TOKEN` | 프록시가 Mac 서버에 제시하는 인증키 |
 
-두 값은 Vercel production의 Secret으로 저장합니다. 브라우저 JavaScript나 Git에 넣지 않습니다. `mac/share.py`는 `work/bridge-token`을 만들고 터널 주소와 키를 CLI 표준입력으로 등록한 후 사이트를 재배포합니다.
+두 값은 Vercel production의 Secret으로 저장합니다. 브라우저 JavaScript나 Git에 넣지 않습니다. `mac/share.py`는 `work/bridge-token`을 만들고 터널 주소와 키를 CLI 표준입력으로 등록한 후 사이트를 재배포합니다. 등록된 인증키는 다시 등록하지 않으며, 설정 갱신만 실패하면 정상 터널을 유지한 채 재시도합니다.
 
 Vercel Root Directory는 `web`, Framework는 Other입니다. 저장소 루트에서 `npx vercel --prod`로 배포합니다. 현재 주소가 바뀌면 `mac/server.py`의 `WEB_ORIGIN`과 운영 안내도 갱신하세요.
 
