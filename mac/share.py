@@ -5,10 +5,42 @@ import re
 import secrets
 import shutil
 import subprocess
+import threading
 import time
+import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "work"
+
+
+def reachable(url, token):
+    try:
+        response = requests.get(url + "/status", headers={"X-Sori-Bridge": token}, timeout=10)
+        return response.status_code == 200 and response.json().get("local") is True
+    except (requests.RequestException, ValueError):
+        return False
+
+
+def wait_for_tunnel(url, token, tunnel):
+    print("공유 주소의 실제 연결을 확인합니다.", flush=True)
+    # Quick Tunnel DNS can appear minutes after the connector registers.
+    # Recreating it too soon assigns a new hostname and restarts that delay.
+    deadline = time.monotonic() + 1200
+    while tunnel.poll() is None and time.monotonic() < deadline:
+        if reachable(url, token):
+            return
+        time.sleep(5)
+    raise RuntimeError("공유 주소 연결 실패 · 새 터널로 다시 연결합니다.")
+
+
+def watch_tunnel(url, token, tunnel, stopped):
+    failures = 0
+    while not stopped.wait(30):
+        failures = 0 if reachable(url, token) else failures + 1
+        if failures >= 2:
+            print("공유 연결 중단 감지 · 터널을 다시 시작합니다.", flush=True)
+            tunnel.terminate()
+            return
 
 
 def publish(url, token):
@@ -26,6 +58,18 @@ def publish(url, token):
     print("Mac 공유 서버를 공개 사이트에 연결했습니다.", flush=True)
 
 
+def connect_and_watch(url, token, tunnel, stopped):
+    try:
+        wait_for_tunnel(url, token, tunnel)
+        if stopped.is_set():
+            return
+        publish(url, token)
+        watch_tunnel(url, token, tunnel, stopped)
+    except (RuntimeError, subprocess.TimeoutExpired) as error:
+        print(str(error), flush=True)
+        tunnel.terminate()
+
+
 if __name__ == "__main__":
     WORK.mkdir(exist_ok=True)
     key = WORK / "bridge-token"
@@ -37,15 +81,22 @@ if __name__ == "__main__":
     while True:
         tunnel = subprocess.Popen([binary, "tunnel", "--url", "http://127.0.0.1:8765", "--no-autoupdate"],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        stopped = threading.Event()
         try:
             announced = False
             for line in tunnel.stdout:
+                with (WORK / "cloudflared.log").open("a") as log:
+                    log.write(line)
                 match = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
                 if match and not announced:
                     announced = True
-                    publish(match.group(0), token)
+                    url = match.group(0)
+                    threading.Thread(target=connect_and_watch, args=(url, token, tunnel, stopped), daemon=True).start()
             tunnel.wait()
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            print(str(error), flush=True)
         finally:
+            stopped.set()
             tunnel.terminate()
             try:
                 tunnel.wait(timeout=10)
